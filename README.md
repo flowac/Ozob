@@ -59,6 +59,6 @@ This repository intentionally omits `wrangler.toml` so D1 bindings and secrets a
 The sponsor/relay strip under the left-pane portrait in `public/index.html` links to:
 
 - **Sunset Motel**: `https://sunsetmotel.pages.dev`
-- **Justice For Steve !**: `https://steve-58p.pages.dev`
+- **Justice For Steve !**: `https://justiceforsteve.pages.dev`
 
 Update the `href` values inside `<nav class="relay-strip">` in `public/index.html` if any Cloudflare Pages project URL changes.
