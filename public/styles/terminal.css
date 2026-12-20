@@ -212,6 +212,14 @@ body[data-theme="light"] .portrait-btn:hover {
   text-transform: uppercase;
 }
 
+.relay-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
 .relay-links {
   display: flex;
   align-items: center;
