@@ -1,0 +1,15 @@
+{
+  "name": "justice-for-bozo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Justice For Bozo ! — Retro phosphor green live chat board for Cloudflare Pages + D1",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check public/js/*.js functions/_middleware.js functions/_lib/*.js functions/api/*.js scripts/*.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
