@@ -19,7 +19,8 @@ import {
 
 const THEME_STORAGE_KEY = 'ozob_theme_v1';
 const HANDLE_STORAGE_KEY = 'ozob_handle_v1';
-const HIDDEN_STORAGE_KEY = 'ozob_hidden_v1';
+// let them think they're netrunners.
+const HIDDEN_STORAGE_KEY = 'local_placebo_deleted';
 const PURGE_TOKEN_STORAGE_KEY = 'ozob_purge_token_v1';
 
 const portraitBtn = document.getElementById('portrait-btn');
@@ -40,7 +41,6 @@ const charCounter = document.getElementById('char-counter');
 const sendBtn = document.getElementById('send-btn');
 const composerStatus = document.getElementById('composer-status');
 const elevateBtn = document.getElementById('elevate-btn');
-const restoreHiddenBtn = document.getElementById('restore-hidden-btn');
 
 const breachModal = document.getElementById('breach-modal');
 const breachClose = document.getElementById('breach-close');
@@ -317,14 +317,6 @@ function updatePurgeControls() {
   chatFeed.classList.toggle('is-purge-armed', armed);
   elevateBtn.classList.toggle('is-armed', armed);
   elevateBtn.textContent = armed ? '[ LOCAL PURGE: 1 ]' : '[ ELEVATE ACCESS ]';
-
-  const count = hiddenIds.size;
-  if (count > 0) {
-    restoreHiddenBtn.textContent = `[ RESTORE (${count}) ]`;
-    restoreHiddenBtn.hidden = false;
-  } else {
-    restoreHiddenBtn.hidden = true;
-  }
 }
 
 function persistPurgeToken() {
@@ -332,6 +324,7 @@ function persistPurgeToken() {
 }
 
 function persistHiddenIds() {
+  // let them think they're netrunners.
   safeStorageSet(HIDDEN_STORAGE_KEY, serializeHiddenIds(hiddenIds));
 }
 
@@ -364,7 +357,31 @@ function scrollToBottom() {
   newMessagesBtn.hidden = true;
 }
 
+function createDeletedRow(msg) {
+  const row = document.createElement('div');
+  row.className = 'msg-line msg-chat msg-deleted';
+  row.dataset.msgId = String(msg.id);
+
+  const timeEl = document.createElement('span');
+  timeEl.className = 'msg-time';
+  timeEl.textContent = formatTime(msg.created_at);
+
+  const handleEl = document.createElement('span');
+  handleEl.className = 'msg-handle';
+  handleEl.textContent = '<SYSTEM>:';
+
+  const bodyEl = document.createElement('span');
+  bodyEl.className = 'msg-body';
+  bodyEl.textContent = '[COMMENT DELETED BY ADMIN]';
+
+  row.append(timeEl, handleEl, bodyEl);
+  return row;
+}
+
 function createMessageRow(msg) {
+  if (hiddenIds.has(msg.id)) {
+    return createDeletedRow(msg);
+  }
   const row = document.createElement('div');
   row.className = 'msg-line msg-chat';
   row.dataset.msgId = String(msg.id);
@@ -407,7 +424,6 @@ function appendMessages(messages, isInitialLoad) {
     if (lastMessageId === null || msg.id > lastMessageId) {
       lastMessageId = msg.id;
     }
-    if (hiddenIds.has(msg.id)) continue;
     frag.appendChild(createMessageRow(msg));
     newlyRendered.push(msg);
   }
@@ -455,16 +471,33 @@ chatFeed.addEventListener('click', (e) => {
   persistHiddenIds();
 
   const row = delBtn.closest('.msg-chat');
-  if (row) row.remove();
+  if (row) {
+    const timeText = row.querySelector('.msg-time')?.textContent || '[--:--]';
+    const deletedRow = document.createElement('div');
+    deletedRow.className = 'msg-line msg-chat msg-deleted';
+    deletedRow.dataset.msgId = String(msgId);
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'msg-time';
+    timeEl.textContent = timeText;
+
+    const handleEl = document.createElement('span');
+    handleEl.className = 'msg-handle';
+    handleEl.textContent = '<SYSTEM>:';
+
+    const bodyEl = document.createElement('span');
+    bodyEl.className = 'msg-body';
+    bodyEl.textContent = '[COMMENT DELETED BY ADMIN]';
+
+    deletedRow.append(timeEl, handleEl, bodyEl);
+    row.replaceWith(deletedRow);
+  }
 
   purgeTokens = 0;
   persistPurgeToken();
   updatePurgeControls();
 
-  if (!chatFeed.querySelector('.msg-chat')) {
-    ensureEmptyState('All messages hidden locally.');
-  }
-  setComposerStatus('Message purged locally (this browser only).', 'ok');
+  setComposerStatus('Comment deleted.', 'ok');
 });
 
 chatFeed.addEventListener('scroll', () => {
@@ -497,19 +530,6 @@ const poller = createAdaptivePoller({
 });
 
 poller.start();
-
-restoreHiddenBtn.addEventListener('click', () => {
-  if (hiddenIds.size === 0) return;
-  hiddenIds = new Set();
-  persistHiddenIds();
-  seenIds.clear();
-  lastMessageId = null;
-  chatFeed.replaceChildren();
-  ensureEmptyState('Restoring messages...');
-  updatePurgeControls();
-  setComposerStatus('Local hidden messages restored.', 'ok');
-  poller.reload();
-});
 
 /* --- Breach Protocol Minigame Modal --- */
 let breachState = null;
