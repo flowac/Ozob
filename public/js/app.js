@@ -5,9 +5,22 @@ import {
   validateUsername,
 } from './moderation.js';
 import { postMessage, createAdaptivePoller } from './chat-client.js';
+import {
+  BREACH_DURATION_MS,
+  createBreachPuzzle,
+  createBreachState,
+  isCellSelectable,
+  selectCell,
+  expireBreach,
+  getMatchedPrefixLength,
+  parseHiddenIds,
+  serializeHiddenIds,
+} from './breach.js';
 
 const THEME_STORAGE_KEY = 'ozob_theme_v1';
 const HANDLE_STORAGE_KEY = 'ozob_handle_v1';
+const HIDDEN_STORAGE_KEY = 'ozob_hidden_v1';
+const PURGE_TOKEN_STORAGE_KEY = 'ozob_purge_token_v1';
 
 const portraitBtn = document.getElementById('portrait-btn');
 const lightboxModal = document.getElementById('lightbox-modal');
@@ -26,6 +39,18 @@ const messageInput = document.getElementById('message-input');
 const charCounter = document.getElementById('char-counter');
 const sendBtn = document.getElementById('send-btn');
 const composerStatus = document.getElementById('composer-status');
+const elevateBtn = document.getElementById('elevate-btn');
+const restoreHiddenBtn = document.getElementById('restore-hidden-btn');
+
+const breachModal = document.getElementById('breach-modal');
+const breachClose = document.getElementById('breach-close');
+const breachTimerEl = document.getElementById('breach-timer');
+const breachBufferEl = document.getElementById('breach-buffer');
+const breachAxisHint = document.getElementById('breach-axis-hint');
+const breachMatrixEl = document.getElementById('breach-matrix');
+const breachSequenceEl = document.getElementById('breach-sequence');
+const breachResultEl = document.getElementById('breach-result');
+const breachActionBtn = document.getElementById('breach-action-btn');
 
 const seenIds = new Set();
 let lastMessageId = null;
@@ -48,6 +73,9 @@ function safeStorageSet(key, val) {
     // Ignore storage failures
   }
 }
+
+let hiddenIds = parseHiddenIds(safeStorageGet(HIDDEN_STORAGE_KEY));
+let purgeTokens = safeStorageGet(PURGE_TOKEN_STORAGE_KEY) === '1' ? 1 : 0;
 
 /* --- Subtle Redirect Notice (justiceforozob -> justiceforbozo) --- */
 function initRedirectNotice() {
@@ -112,11 +140,6 @@ portraitBtn.addEventListener('click', openLightbox);
 lightboxClose.addEventListener('click', closeLightbox);
 lightboxModal.addEventListener('click', (e) => {
   if (e.target === lightboxModal) closeLightbox();
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !lightboxModal.hidden) {
-    closeLightbox();
-  }
 });
 
 /* --- Handle Persistence --- */
@@ -288,6 +311,40 @@ function updateCharCounter() {
 messageInput.addEventListener('input', updateCharCounter);
 updateCharCounter();
 
+/* --- Local Purge UI State --- */
+function updatePurgeControls() {
+  const armed = purgeTokens > 0;
+  chatFeed.classList.toggle('is-purge-armed', armed);
+  elevateBtn.classList.toggle('is-armed', armed);
+  elevateBtn.textContent = armed ? '[ LOCAL PURGE: 1 ]' : '[ ELEVATE ACCESS ]';
+
+  const count = hiddenIds.size;
+  if (count > 0) {
+    restoreHiddenBtn.textContent = `[ RESTORE (${count}) ]`;
+    restoreHiddenBtn.hidden = false;
+  } else {
+    restoreHiddenBtn.hidden = true;
+  }
+}
+
+function persistPurgeToken() {
+  safeStorageSet(PURGE_TOKEN_STORAGE_KEY, purgeTokens > 0 ? '1' : '0');
+}
+
+function persistHiddenIds() {
+  safeStorageSet(HIDDEN_STORAGE_KEY, serializeHiddenIds(hiddenIds));
+}
+
+function ensureEmptyState(text) {
+  if (!chatEmpty) return;
+  chatEmpty.textContent = text;
+  if (!chatEmpty.parentNode) {
+    chatFeed.appendChild(chatEmpty);
+  }
+}
+
+updatePurgeControls();
+
 /* --- Message Rendering --- */
 function formatTime(epochMs) {
   const d = new Date(epochMs);
@@ -310,6 +367,7 @@ function scrollToBottom() {
 function createMessageRow(msg) {
   const row = document.createElement('div');
   row.className = 'msg-line msg-chat';
+  row.dataset.msgId = String(msg.id);
   if (typeof msg.body === 'string' && msg.body.startsWith('>')) {
     row.classList.add('msg-greentext');
   }
@@ -326,14 +384,21 @@ function createMessageRow(msg) {
   bodyEl.className = 'msg-body';
   bodyEl.textContent = msg.body;
 
-  row.append(timeEl, handleEl, bodyEl);
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'btn btn-del-msg';
+  delBtn.dataset.msgId = String(msg.id);
+  delBtn.setAttribute('aria-label', `Hide message from ${msg.username} locally`);
+  delBtn.textContent = '[ DEL ]';
+
+  row.append(timeEl, handleEl, bodyEl, delBtn);
   return row;
 }
 
 function appendMessages(messages, isInitialLoad) {
   const wasAtBottom = isInitialLoad || isNearBottom();
   const frag = document.createDocumentFragment();
-  const newlyAdded = [];
+  const newlyRendered = [];
 
   for (const msg of messages) {
     if (!msg || typeof msg.id !== 'number') continue;
@@ -342,13 +407,18 @@ function appendMessages(messages, isInitialLoad) {
     if (lastMessageId === null || msg.id > lastMessageId) {
       lastMessageId = msg.id;
     }
+    if (hiddenIds.has(msg.id)) continue;
     frag.appendChild(createMessageRow(msg));
-    newlyAdded.push(msg);
+    newlyRendered.push(msg);
   }
 
-  if (newlyAdded.length === 0) {
-    if (isInitialLoad && seenIds.size === 0 && chatEmpty) {
-      chatEmpty.textContent = 'No messages yet. Be the first to speak up for Bozo.';
+  if (newlyRendered.length === 0) {
+    if (isInitialLoad && !chatFeed.querySelector('.msg-chat')) {
+      ensureEmptyState(
+        seenIds.size > 0
+          ? 'All messages hidden locally.'
+          : 'No messages yet. Be the first to speak up for Bozo.',
+      );
     }
     return;
   }
@@ -367,10 +437,35 @@ function appendMessages(messages, isInitialLoad) {
 
   // Announce ONLY newly appended incremental messages (never full list re-renders)
   if (!isInitialLoad) {
-    const latest = newlyAdded[newlyAdded.length - 1];
+    const latest = newlyRendered[newlyRendered.length - 1];
     chatAnnouncer.textContent = `${latest.username}: ${latest.body}`;
   }
 }
+
+chatFeed.addEventListener('click', (e) => {
+  const target = e.target;
+  if (!(target instanceof HTMLElement)) return;
+  const delBtn = target.closest('.btn-del-msg');
+  if (!delBtn || purgeTokens <= 0) return;
+
+  const msgId = Number(delBtn.dataset.msgId);
+  if (!Number.isSafeInteger(msgId) || msgId <= 0) return;
+
+  hiddenIds.add(msgId);
+  persistHiddenIds();
+
+  const row = delBtn.closest('.msg-chat');
+  if (row) row.remove();
+
+  purgeTokens = 0;
+  persistPurgeToken();
+  updatePurgeControls();
+
+  if (!chatFeed.querySelector('.msg-chat')) {
+    ensureEmptyState('All messages hidden locally.');
+  }
+  setComposerStatus('Message purged locally (this browser only).', 'ok');
+});
 
 chatFeed.addEventListener('scroll', () => {
   if (isNearBottom()) {
@@ -402,6 +497,229 @@ const poller = createAdaptivePoller({
 });
 
 poller.start();
+
+restoreHiddenBtn.addEventListener('click', () => {
+  if (hiddenIds.size === 0) return;
+  hiddenIds = new Set();
+  persistHiddenIds();
+  seenIds.clear();
+  lastMessageId = null;
+  chatFeed.replaceChildren();
+  ensureEmptyState('Restoring messages...');
+  updatePurgeControls();
+  setComposerStatus('Local hidden messages restored.', 'ok');
+  poller.reload();
+});
+
+/* --- Breach Protocol Minigame Modal --- */
+let breachState = null;
+let breachDeadlineMs = null;
+let breachTickTimer = null;
+
+function stopBreachTimer() {
+  if (breachTickTimer !== null) {
+    window.clearInterval(breachTickTimer);
+    breachTickTimer = null;
+  }
+  breachDeadlineMs = null;
+}
+
+function updateBreachTimerDisplay(remainingMs) {
+  const clamped = Math.max(0, remainingMs);
+  breachTimerEl.textContent = `${(clamped / 1000).toFixed(1)}s`;
+  breachTimerEl.classList.toggle('is-urgent', clamped < 10000);
+}
+
+function startBreachCountdown() {
+  if (breachTickTimer !== null) return;
+  breachDeadlineMs = Date.now() + BREACH_DURATION_MS;
+  updateBreachTimerDisplay(BREACH_DURATION_MS);
+
+  breachTickTimer = window.setInterval(() => {
+    if (!breachState || breachState.status === 'won' || breachState.status === 'lost') {
+      stopBreachTimer();
+      return;
+    }
+    const remaining = breachDeadlineMs - Date.now();
+    if (remaining <= 0) {
+      stopBreachTimer();
+      updateBreachTimerDisplay(0);
+      breachState = expireBreach(breachState);
+      renderBreach();
+      return;
+    }
+    updateBreachTimerDisplay(remaining);
+  }, 100);
+}
+
+function renderBreach() {
+  if (!breachState) return;
+
+  // Buffer slots
+  const bufFrag = document.createDocumentFragment();
+  for (let i = 0; i < breachState.bufferSize; i += 1) {
+    const slot = document.createElement('span');
+    const code = breachState.buffer[i];
+    slot.className = code ? 'breach-slot is-filled' : 'breach-slot';
+    slot.textContent = code || '--';
+    bufFrag.appendChild(slot);
+  }
+  breachBufferEl.replaceChildren(bufFrag);
+
+  // Target sequence with matched prefix highlight
+  const matchedLen = getMatchedPrefixLength(breachState.buffer, breachState.sequence);
+  const seqFrag = document.createDocumentFragment();
+  breachState.sequence.forEach((code, idx) => {
+    const byteEl = document.createElement('span');
+    byteEl.className =
+      idx < matchedLen ? 'breach-seq-byte is-matched' : 'breach-seq-byte';
+    byteEl.textContent = code;
+    seqFrag.appendChild(byteEl);
+  });
+  breachSequenceEl.replaceChildren(seqFrag);
+
+  // Axis hint
+  if (breachState.status === 'won') {
+    breachAxisHint.textContent = 'UPLOADED';
+  } else if (breachState.status === 'lost') {
+    breachAxisHint.textContent = 'LOCKED';
+  } else {
+    const label = breachState.axis === 'row' ? 'ROW' : 'COL';
+    breachAxisHint.textContent = `${label} ${breachState.activeIndex + 1}`;
+  }
+
+  // Matrix cells
+  const visitedSet = new Set(breachState.visited.map((c) => `${c.row},${c.col}`));
+  const matFrag = document.createDocumentFragment();
+  breachState.matrix.forEach((rowArr, r) => {
+    rowArr.forEach((code, c) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const spent = visitedSet.has(`${r},${c}`);
+      const selectable = isCellSelectable(breachState, r, c);
+      btn.className = 'breach-cell';
+      if (spent) btn.classList.add('is-spent');
+      else if (selectable) btn.classList.add('is-selectable');
+      btn.disabled = !selectable;
+      btn.dataset.row = String(r);
+      btn.dataset.col = String(c);
+      btn.textContent = spent ? '[]' : code;
+      btn.setAttribute(
+        'aria-label',
+        `Row ${r + 1}, Column ${c + 1}, ${spent ? 'spent' : code}`,
+      );
+      matFrag.appendChild(btn);
+    });
+  });
+  breachMatrixEl.replaceChildren(matFrag);
+
+  // Result & action
+  breachResultEl.classList.remove('is-win', 'is-loss');
+  if (breachState.status === 'won') {
+    breachResultEl.textContent = 'ACCESS GRANTED // +1 LOCAL PURGE TOKEN';
+    breachResultEl.classList.add('is-win');
+    breachResultEl.hidden = false;
+    breachActionBtn.textContent = '[ DEPLOY ]';
+    breachActionBtn.hidden = false;
+  } else if (breachState.status === 'lost') {
+    const why = breachState.reason === 'TIMEOUT' ? 'TIME EXPIRED' : 'BUFFER FULL';
+    breachResultEl.textContent = `BREACH FAILED // ${why}`;
+    breachResultEl.classList.add('is-loss');
+    breachResultEl.hidden = false;
+    breachActionBtn.textContent = '[ RETRY ]';
+    breachActionBtn.hidden = false;
+  } else {
+    breachResultEl.hidden = true;
+    breachActionBtn.hidden = true;
+  }
+}
+
+function resetBreachGame() {
+  stopBreachTimer();
+  const puzzle = createBreachPuzzle();
+  breachState = createBreachState(puzzle);
+  updateBreachTimerDisplay(BREACH_DURATION_MS);
+  renderBreach();
+}
+
+function openBreachModal() {
+  resetBreachGame();
+  breachModal.hidden = false;
+  breachClose.focus();
+}
+
+function closeBreachModal() {
+  if (breachModal.hidden) return;
+  stopBreachTimer();
+  breachModal.hidden = true;
+  elevateBtn.focus();
+}
+
+elevateBtn.addEventListener('click', () => {
+  if (purgeTokens > 0) {
+    setComposerStatus(
+      'LOCAL PURGE ARMED — click [ DEL ] on any message to hide it locally.',
+      'ok',
+    );
+    return;
+  }
+  openBreachModal();
+});
+
+breachClose.addEventListener('click', closeBreachModal);
+breachModal.addEventListener('click', (e) => {
+  if (e.target === breachModal) closeBreachModal();
+});
+
+breachMatrixEl.addEventListener('click', (e) => {
+  const target = e.target;
+  if (!(target instanceof HTMLElement)) return;
+  const cellBtn = target.closest('.breach-cell');
+  if (!cellBtn || !breachState) return;
+
+  const row = Number(cellBtn.dataset.row);
+  const col = Number(cellBtn.dataset.col);
+  const wasReady = breachState.status === 'ready';
+  const res = selectCell(breachState, row, col);
+  if (!res.ok) return;
+
+  breachState = res.state;
+  if (wasReady && breachState.status === 'active') {
+    startBreachCountdown();
+  }
+
+  if (breachState.status === 'won') {
+    stopBreachTimer();
+    purgeTokens = 1;
+    persistPurgeToken();
+    updatePurgeControls();
+  } else if (breachState.status === 'lost') {
+    stopBreachTimer();
+  }
+
+  renderBreach();
+});
+
+breachActionBtn.addEventListener('click', () => {
+  if (breachState?.status === 'won') {
+    closeBreachModal();
+    setComposerStatus(
+      'ACCESS GRANTED — click [ DEL ] on any message to hide it locally.',
+      'ok',
+    );
+  } else {
+    resetBreachGame();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!breachModal.hidden) {
+    closeBreachModal();
+  } else if (!lightboxModal.hidden) {
+    closeLightbox();
+  }
+});
 
 /* --- Form Submit --- */
 chatForm.addEventListener('submit', async (e) => {

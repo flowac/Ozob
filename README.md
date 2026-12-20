@@ -4,7 +4,8 @@ Retro phosphor-green live chat terminal built for **Cloudflare Pages + Cloudflar
 
 ## Features
 
-- **77Net/Chat Phosphor Terminal UI**: Double-rail crossing-corner frames, system monospace typography, high-contrast `LIGHT / DARK` toggle (`ozob_theme_v1`), randomized netrunner + early-2000s handles with `[ REROLL ]` (`ozob_handle_v1`), and a `Media Inspector` lightbox for Ozob's portrait.
+- **77Net/Chat Phosphor Terminal UI**: Double-rail crossing-corner frames, system monospace typography, high-contrast `LIGHT / DARK` toggle (`ozob_theme_v1`), randomized netrunner + early-2000s handles with `[ REROLL ]` (`ozob_handle_v1`), a `Media Inspector` lightbox for Ozob's portrait, and a compact 77Net sponsor/relay strip linking sibling boards.
+- **Breach Protocol Local Purge (`public/js/breach.js`)**: Hidden behind `[ ELEVATE ACCESS ]` in the composer footer, launches a Cyberpunk 2077-style 5x5 hex matrix minigame (`30.0s` timer starting on first pick, alternating Row/Col rules, 5-slot buffer, guaranteed-solvable 3-byte daemon). Winning grants `+1` client-side local purge token (`ozob_purge_token_v1`) to hide 1 message locally in `localStorage` (`ozob_hidden_v1`) with `[ RESTORE (N) ]` undo — zero server/DB mutation.
 - **Canonical Redirects (`functions/_middleware.js` + `public/_redirects`)**:
   - `301` redirects `justiceforozob.*` hostnames to `https://justiceforbozo.*` in a single hop (collapsing `/justiceforozob(/*)` to `/justiceforbozo` and setting `from=justiceforozob` on HTML navigations only).
   - `301` redirects `/justiceforozob` and `/justiceforozob/*` (case-insensitive) to `/justiceforbozo?from=justiceforozob`.
@@ -52,3 +53,12 @@ This repository intentionally omits `wrangler.toml` so D1 bindings and secrets a
      ```bash
      npx wrangler pages deploy public --project-name justiceforbozo
      ```
+
+## 77Net Relay Links
+
+The sponsor/relay strip under the left-pane portrait in `public/index.html` links to:
+
+- **Sunset Motel**: `https://sunsetmotel.pages.dev`
+- **Justice For Steve !**: `https://steve-58p.pages.dev`
+
+Update the `href` values inside `<nav class="relay-strip">` in `public/index.html` if any Cloudflare Pages project URL changes.

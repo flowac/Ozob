@@ -70,6 +70,7 @@ export function createAdaptivePoller({ getLastId, onMessages, onStatusChange }) 
   let consecutiveFailures = 0;
   let stopped = false;
   let inFlight = false;
+  let pendingReload = false;
 
   function clearTimer() {
     if (timerId !== null) {
@@ -118,7 +119,12 @@ export function createAdaptivePoller({ getLastId, onMessages, onStatusChange }) 
       }
     } finally {
       inFlight = false;
-      scheduleNext();
+      if (pendingReload && !stopped && !document.hidden) {
+        pendingReload = false;
+        void pollOnce();
+      } else {
+        scheduleNext();
+      }
     }
   }
 
@@ -149,6 +155,16 @@ export function createAdaptivePoller({ getLastId, onMessages, onStatusChange }) 
       if (!document.hidden && !stopped) {
         scheduleNext(POLL_BACKOFF_MS[0]);
       }
+    },
+    reload() {
+      backoffIndex = 0;
+      clearTimer();
+      if (stopped) return;
+      if (inFlight) {
+        pendingReload = true;
+        return;
+      }
+      void pollOnce();
     },
     stop() {
       stopped = true;

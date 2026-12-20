@@ -185,8 +185,62 @@ body[data-theme="light"] .portrait-btn:hover {
   display: block;
   width: 100%;
   height: auto;
-  max-height: calc(100dvh - 148px);
+  max-height: calc(100dvh - 208px);
   object-fit: cover;
+}
+
+/* 77Net Sponsor / Relay Strip (under portrait) */
+.relay-strip {
+  width: 100%;
+  max-width: 430px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--rail-outer);
+  border-left: 3px solid var(--rail-inner);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.relay-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.relay-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.relay-link {
+  color: var(--text-bright);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px dashed var(--rail-mid);
+}
+
+.relay-link:hover,
+.relay-link:focus-visible {
+  color: var(--text-bright);
+  border-bottom-style: solid;
+  border-bottom-color: var(--text-bright);
+}
+
+.relay-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.relay-sep {
+  color: var(--text-dim);
+  user-select: none;
 }
 
 /* Authentic 77Net/Chat Double-Rail Crossing-Corner Terminal Frame */
@@ -420,9 +474,28 @@ body[data-theme="light"] .topbar-theme-btn:hover:not(:disabled) {
 
 .msg-chat {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto auto 1fr auto;
   column-gap: 8px;
   align-items: baseline;
+}
+
+.btn-del-msg {
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  border-color: var(--badge-alert-fg);
+  color: var(--badge-alert-fg);
+  background: var(--badge-alert-bg);
+}
+
+.btn-del-msg:hover:not(:disabled) {
+  background: var(--badge-alert-fg);
+  color: var(--bg-void);
+  border-color: var(--badge-alert-fg);
+}
+
+.chat-log:not(.is-purge-armed) .btn-del-msg {
+  display: none;
 }
 
 .msg-time {
@@ -561,11 +634,45 @@ body[data-theme="light"] .new-messages-btn {
   font-weight: 800;
 }
 
+.composer-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .composer-status {
+  flex: 1 1 180px;
   min-height: 18px;
   font-size: 12px;
   color: var(--text-muted);
   line-height: 1.35;
+}
+
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.btn-elevate,
+.btn-restore {
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.btn-elevate.is-armed {
+  border-color: var(--text-bright);
+  background: var(--bg-panel-elevated);
+  color: var(--text-bright);
+}
+
+.btn-restore[hidden] {
+  display: none;
 }
 
 .composer-status.is-error {
@@ -645,6 +752,222 @@ body[data-theme="light"] .modal-box {
   border: 1px solid var(--rail-mid);
 }
 
+/* Breach Protocol Modal */
+.breach-box {
+  width: min(680px, 95vw);
+  max-height: 94vh;
+}
+
+.breach-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.breach-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--bg-void);
+  border: 1px solid var(--rail-outer);
+}
+
+.breach-meta-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.breach-meta-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.breach-timer {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.breach-timer.is-urgent {
+  color: var(--badge-alert-fg);
+}
+
+.breach-buffer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.breach-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 32px;
+  border: 1px dashed var(--rail-mid);
+  background: var(--bg-panel);
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.breach-slot.is-filled {
+  border-style: solid;
+  border-color: var(--rail-inner);
+  background: var(--bg-panel-elevated);
+  color: var(--text-bright);
+}
+
+.breach-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.breach-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--bg-void);
+  border: 1px solid var(--rail-outer);
+}
+
+.breach-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--rail-outer);
+}
+
+.breach-panel-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--text-bright);
+}
+
+.breach-axis-hint {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+}
+
+.breach-matrix {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.breach-cell {
+  aspect-ratio: 1 / 1;
+  min-height: 40px;
+  padding: 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--rail-outer);
+  color: var(--text-dim);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: not-allowed;
+}
+
+.breach-cell.is-selectable {
+  background: var(--bg-panel-elevated);
+  border-color: var(--rail-inner);
+  color: var(--text-bright);
+  cursor: pointer;
+}
+
+.breach-cell.is-selectable:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--text-bright);
+}
+
+.breach-cell.is-spent {
+  background: var(--bg-void);
+  border-style: dashed;
+  border-color: var(--rail-outer);
+  color: var(--text-dim);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.breach-sequence {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.breach-seq-byte {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 36px;
+  border: 1px solid var(--rail-mid);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.breach-seq-byte.is-matched {
+  border-color: var(--text-bright);
+  background: var(--badge-live-bg);
+  color: var(--badge-live-fg);
+}
+
+.breach-help {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.breach-result {
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  border: 1px solid currentColor;
+}
+
+.breach-result[hidden],
+.breach-action-btn[hidden] {
+  display: none;
+}
+
+.breach-result.is-win {
+  background: var(--badge-live-bg);
+  color: var(--badge-live-fg);
+}
+
+.breach-result.is-loss {
+  background: var(--badge-alert-bg);
+  color: var(--badge-alert-fg);
+}
+
+.breach-action-btn {
+  align-self: flex-start;
+  border-color: var(--rail-inner);
+  padding: 6px 12px;
+  font-weight: 800;
+}
+
 /* Mobile Stacked Layout (<= 860px) */
 @media (max-width: 860px) {
   html,
@@ -689,12 +1012,16 @@ body[data-theme="light"] .modal-box {
   }
 
   .msg-chat {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto 1fr auto;
     row-gap: 1px;
   }
 
   .msg-body {
     grid-column: 1 / -1;
+  }
+
+  .breach-layout {
+    grid-template-columns: 1fr;
   }
 
   .composer-input-row {
