@@ -661,7 +661,6 @@ body[data-theme="light"] .new-messages-btn {
 }
 
 .composer-status {
-  flex: 1 1 180px;
   min-height: 18px;
   font-size: 12px;
   color: var(--text-muted);
